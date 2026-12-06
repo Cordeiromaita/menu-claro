@@ -1,0 +1,25 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel (simulador)</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><div id="hd"></div><div class="tabs" id="tabs"></div><main id="app"></main></div>
+<script src="menu-data.js"></script><script src="api.js"></script><script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mt=n=>n.toLocaleString("pt-PT")+" MT",rid=new URLSearchParams(location.search).get("r"),R=MENU[rid];
+let tab="cozinha",orders=[],sold=[],res=[];
+const COL=[["novo","Novos","Começar a preparar","preparando"],["preparando","Em preparação","Marcar como pronto","pronto"],["pronto","Prontos para servir","Marcar como servido","servido"]];
+const TABS=[["cozinha","Cozinha"],["bar","Bar"],["mesas","Mesas"],["esgotados","Esgotados"],["reservas","Reservas"]];
+const ago=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return m<1?"agora":"há "+m+" min"};
+async function load(){[orders,sold,res]=await Promise.all([API.orders(rid),API.soldOut(rid),API.reservations(rid)]);render()}
+function render(){document.documentElement.style.setProperty("--ac",R.cor);
+ $("#hd").innerHTML=`<div class="hd"><h1>${esc(R.nome)}</h1><p>Painel da equipa</p></div><div class="sim">Simulador do painel. Será substituído pelo painel real do sistema do restaurante.</div>`;
+ $("#tabs").innerHTML=TABS.map(([k,l])=>{const n=(k==="cozinha"||k==="bar")?orders.filter(o=>o.estados[k]&&o.estados[k]!=="servido").length:k==="reservas"?res.filter(r=>r.estado==="pendente").length:0;return`<button class="tab" aria-pressed="${tab===k}" data-t="${k}">${l}${n?" ("+n+")":""}</button>`}).join("");
+ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});const a=$("#app");
+ if(tab==="cozinha"||tab==="bar"){a.innerHTML=`<div class="cols">${COL.map(([est,tit,lab,next])=>{const l=orders.filter(o=>o.estados[tab]===est).sort((x,y)=>x.criadoEm<y.criadoEm?-1:1);
+  return`<section><h3>${tit} (${l.length})</h3>${l.map(o=>`<div class="card"><b>Mesa ${o.mesa} · Ronda ${o.ronda}</b><span class="mut">${ago(o.criadoEm)}</span><div>${o.itens.filter(i=>i.destino===tab).map(i=>`${i.qtd}× ${esc(i.nome)}${i.nota?` <b>(${esc(i.nota)})</b>`:""}`).join("<br>")}</div><button class="btn" data-id="${o.id}" data-n="${next}">${lab}</button></div>`).join("")||`<p class="mut">Sem pedidos</p>`}</section>`}).join("")}</div>`;
+  a.querySelectorAll("[data-id]").forEach(b=>b.onclick=async()=>{await API.setStatus(rid,b.dataset.id,tab,b.dataset.n);load()})}
+ else if(tab==="mesas"){a.innerHTML=`<div class="cols">${Array.from({length:R.mesas},(_,i)=>{const m=i+1,os=orders.filter(o=>o.mesa===m),t=os.reduce((s,o)=>s+o.total,0);return`<div class="card"><b>Mesa ${m}</b><span class="mut">${os.length?os.length+" rondas · "+mt(t):"Livre"}</span>${os.length?`<button class="btn alt" data-m="${m}">Fechar mesa (cliente pagou)</button>`:""}</div>`}).join("")}</div>`;
+  a.querySelectorAll("[data-m]").forEach(b=>b.onclick=async()=>{await API.closeTable(rid,+b.dataset.m);load()})}
+ else if(tab==="esgotados"){a.innerHTML=R.pratos.map(p=>`<div class="card"><div class="row"><b style="flex:1">${esc(p.nome)}</b><button class="btn ${sold.includes(p.id)?"":"alt"}" data-id="${p.id}">${sold.includes(p.id)?"Esgotado (repor)":"Marcar esgotado"}</button></div></div>`).join("");
+  a.querySelectorAll("[data-id]").forEach(b=>b.onclick=async()=>{await API.toggleSoldOut(rid,b.dataset.id);load()})}
+ else{a.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.nome)} · ${r.pessoas} pessoas</b><span class="mut">${esc(r.data)} às ${esc(r.hora)} · ${esc(r.telefone)}${r.notas?" · "+esc(r.notas):""}</span><div class="row"><span class="chip">${esc(r.estado)}</span>${["confirmada","recusada","chegou"].map(s=>`<button class="btn alt" data-id="${r.id}" data-s="${s}">${s}</button>`).join("")}</div></div>`).join("")||`<p class="mut">Sem reservas</p>`;
+  a.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{await API.setReservation(rid,b.dataset.id,b.dataset.s);load()})}}
+if(!R){$("#hd").innerHTML=`<div class="hd"><h1>Painel (simulador)</h1></div>`;$("#app").innerHTML=Object.entries(MENU).map(([k,v])=>`<a class="card" href="?r=${k}"><b>${esc(v.nome)}</b></a>`).join("")}else{load();API.on(load)}
+</script></body></html>

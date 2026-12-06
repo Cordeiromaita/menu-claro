@@ -1,0 +1,42 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Menu Claro</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap"><div id="hd"></div><div class="tabs" id="tabs"></div><main id="app"></main></div>
+<div class="bar" id="bar"></div><div class="ov" id="ov"><div class="sheet" id="sh" role="dialog" aria-modal="true"></div></div><div class="toast" id="tt" role="status"></div>
+<script src="menu-data.js"></script><script src="api.js"></script><script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mt=n=>n.toLocaleString("pt-PT")+" MT",Q=new URLSearchParams(location.search),rid=Q.get("r"),R=MENU[rid];
+const ST={novo:"Enviado",preparando:"Em preparação",pronto:"Pronto",servido:"Servido"},DS={cozinha:"Cozinha",bar:"Bar"};
+let mesa=+Q.get("mesa")||0,tab="menu",cat="Todos",cart={},sold=[],orders=[];
+const pr=id=>R.pratos.find(p=>p.id===id),toast=t=>{const e=$("#tt");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2500)};
+const ph=p=>p.foto?`<img class="ph" src="${p.foto}" alt="${esc(p.nome)}">`:`<span class="ph" aria-hidden="true">${p.emoji}</span>`;
+function head(){document.documentElement.style.setProperty("--ac",R.cor);document.title=R.nome;
+ $("#hd").innerHTML=`<div class="hd"><h1>${esc(R.nome)}</h1><p>${esc(R.tag)}</p><div class="row" style="margin-top:10px">${mesa?`<span class="chip" style="color:var(--ink)">Mesa ${mesa}</span>`:`<select id="ms" aria-label="Mesa"><option value="0">Escolhe a mesa</option>${Array.from({length:R.mesas},(_,i)=>`<option value="${i+1}">Mesa ${i+1}</option>`).join("")}</select>`}</div></div>`;
+ const ms=$("#ms");if(ms)ms.onchange=()=>{mesa=+ms.value;load()}}
+function tabs(){const n=orders.length;$("#tabs").innerHTML=[["menu","Menu"],["pedidos",`Os meus pedidos${n?" ("+n+")":""}`],["reservar","Reservar"]].map(([k,l])=>`<button class="tab" aria-pressed="${tab===k}" data-t="${k}">${l}</button>`).join("");
+ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()})}
+function render(){tabs();bar();const a=$("#app");
+ if(tab==="menu"){const cats=["Todos",...new Set(R.pratos.map(p=>p.cat))];
+  a.innerHTML=`<div class="tabs">${cats.map(c=>`<button class="tab" aria-pressed="${c===cat}" data-c="${c}">${c}</button>`).join("")}</div>`+R.pratos.filter(p=>cat==="Todos"||p.cat===cat).map(p=>`<button class="dish" data-id="${p.id}">${ph(p)}<span><h3>${esc(p.nome)}</h3><span class="mut">${esc(p.desc)}</span>${sold.includes(p.id)?`<br><span class="chip w">Esgotado</span>`:""}</span><b>${mt(p.preco)}</b></button>`).join("");
+  a.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{cat=b.dataset.c;render()});a.querySelectorAll(".dish").forEach(b=>b.onclick=()=>open(b.dataset.id))}
+ else if(tab==="pedidos"){const tot=orders.reduce((s,o)=>s+o.total,0);
+  a.innerHTML=(orders.length?`<p><b>Total da mesa: ${mt(tot)}</b></p>`:`<p class="mut">${mesa?"Ainda não enviaste nenhum pedido.":"Escolhe a mesa para ver os pedidos."}</p>`)+orders.map(o=>`<div class="card"><b>Ronda ${o.ronda} · ${new Date(o.criadoEm).toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"})}</b><div>${o.itens.map(i=>`${i.qtd}× ${esc(i.nome)}${i.nota?` <span class="mut">(${esc(i.nota)})</span>`:""}`).join("<br>")}</div><div class="row">${Object.entries(o.estados).map(([d,e])=>`<span class="chip">${DS[d]}: ${ST[e]}</span>`).join("")}<span class="mut">${mt(o.total)}</span></div></div>`).join("")}
+ else{a.innerHTML=`<div class="card"><h2>Reservar sem estar no local</h2><div class="row"><input id="rn" placeholder="Nome" aria-label="Nome"><input id="rt" type="tel" placeholder="Telefone (WhatsApp)" aria-label="Telefone"></div><div class="row"><select id="rp" aria-label="Pessoas">${[1,2,3,4,5,6,7,8].map(n=>`<option>${n}</option>`).join("")}</select><input id="rd" type="date" aria-label="Data"><input id="rh" type="time" value="20:00" aria-label="Hora"></div><input id="rx" placeholder="Observações (alergias, aniversário…)" aria-label="Observações"><div class="row"><button class="btn" id="rs">Enviar pedido de reserva</button></div><p class="mut" id="rm"></p></div>`;
+  $("#rs").onclick=async()=>{const n=$("#rn").value.trim(),t=$("#rt").value.trim(),d=$("#rd").value;if(!n||!t||!d){$("#rm").textContent="Preenche nome, telefone e data.";return}
+   await API.sendReservation({restaurante:rid,nome:n,telefone:t,pessoas:+$("#rp").value,data:d,hora:$("#rh").value,notas:$("#rx").value});$("#rm").textContent="Pedido enviado. O restaurante confirma por WhatsApp."}}}
+function bar(){const it=Object.entries(cart),n=it.reduce((s,a)=>s+a[1].qtd,0),t=it.reduce((s,a)=>s+a[1].qtd*pr(a[0]).preco,0),b=$("#bar");b.classList.toggle("on",n>0&&tab==="menu");
+ b.innerHTML=`<div><b>${n} ${n===1?"item":"itens"}</b><div class="mut">${mt(t)}</div></div><button class="btn" id="sd">Enviar pedido</button>`;$("#sd").onclick=send}
+function open(id){const p=pr(id),s=sold.includes(id),m=p.alerg.length;
+ $("#sh").innerHTML=`${p.foto?`<img class="pic" src="${p.foto}" alt="">`:`<div style="font-size:52px">${p.emoji}</div>`}<h2>${esc(p.nome)}</h2><p class="mut">${p.origem?esc(p.origem)+" · ":""}${p.picante?"Picante "+"🌶".repeat(p.picante):"Não picante"} · ${p.foto?"Foto de exemplo":"Imagem ilustrativa"}</p><p>${esc(p.desc)}</p>
+ <ul class="chips">${p.ing.map(i=>`<li class="chip">${esc(i)}</li>`).join("")}</ul><ul class="chips">${m?p.alerg.map(a=>`<li class="chip w">${esc(a)}</li>`).join(""):`<li class="chip">Sem alergénios comuns</li>`}</ul>
+ ${p.video?`<video src="${p.video}" ${p.foto?`poster="${p.foto}"`:""} controls muted loop playsinline preload="metadata"></video>`:""}${p.como?`<p>${esc(p.como)}</p>`:""}
+ <div class="row"><button class="btn alt" id="mn" aria-label="Menos">−</button><b id="q">1</b><button class="btn alt" id="mp" aria-label="Mais">+</button><input id="nt" placeholder="Nota (ex.: sem picante)" style="flex:1"></div>
+ <div class="row" style="margin-top:12px"><button class="btn" id="ad" ${s?"disabled":""}>${s?"Esgotado":"Adicionar · "+mt(p.preco)}</button><button class="btn alt" id="cl">Fechar</button></div>`;
+ $("#ov").classList.add("on");let q=1;$("#mn").onclick=()=>$("#q").textContent=q=Math.max(1,q-1);$("#mp").onclick=()=>$("#q").textContent=++q;
+ $("#ad").onclick=()=>{const c=cart[id]||{qtd:0,nota:""};c.qtd+=q;c.nota=$("#nt").value.trim()||c.nota;cart[id]=c;close();render();toast(p.nome+" adicionado.")};$("#cl").onclick=close;$("#cl").focus()}
+const close=()=>$("#ov").classList.remove("on");$("#ov").onclick=e=>{if(e.target.id==="ov")close()};addEventListener("keydown",e=>{if(e.key==="Escape")close()});
+async function send(){if(!mesa){toast("Escolhe primeiro a mesa.");return}
+ const itens=Object.entries(cart).map(([id,c])=>{const p=pr(id);return{id,nome:p.nome,qtd:c.qtd,nota:c.nota,preco:p.preco,destino:p.destino}}),estados={};itens.forEach(i=>estados[i.destino]="novo");
+ await API.sendOrder({restaurante:rid,mesa,ronda:orders.length+1,itens,estados,total:itens.reduce((s,i)=>s+i.qtd*i.preco,0)});cart={};tab="pedidos";await load();toast("Pedido enviado.")}
+async function load(){sold=await API.soldOut(rid);orders=(await API.orders(rid)).filter(o=>o.mesa===mesa).sort((a,b)=>a.criadoEm<b.criadoEm?-1:1);head();render()}
+if(!R){$("#hd").innerHTML=`<div class="hd"><h1>Menu Claro</h1><p>Escolhe um restaurante (teste)</p></div>`;$("#app").innerHTML=Object.entries(MENU).map(([k,v])=>`<a class="card" href="?r=${k}&mesa=5"><b>${esc(v.nome)}</b><span class="mut">${esc(v.tag)}</span></a>`).join("")}
+else{load();API.on(()=>{if(!$("#ov").classList.contains("on"))load()})}
+</script></body></html>

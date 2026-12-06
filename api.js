@@ -1,0 +1,15 @@
+/* Camada de ligação. base=null: simulação local (localStorage). Com base="https://.../api": usa o sistema real (ver CONTRATO.md). */
+const API={base:null,
+ S:{get:(k,d)=>{try{return JSON.parse(localStorage.getItem("mc:"+k))??d}catch{return d}},set:(k,v)=>localStorage.setItem("mc:"+k,JSON.stringify(v))},
+ async call(m,p,b){const r=await fetch(this.base+p,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});if(!r.ok)throw new Error(r.status);return r.json()},
+ id:()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5),
+ async orders(r){if(this.base)return this.call("GET",`/restaurantes/${r}/pedidos`);return this.S.get("orders",[]).filter(o=>o.restaurante===r)},
+ async sendOrder(o){if(this.base)return this.call("POST",`/restaurantes/${o.restaurante}/pedidos`,o);const a=this.S.get("orders",[]);o.id=this.id();o.criadoEm=new Date().toISOString();a.push(o);this.S.set("orders",a);return o},
+ async setStatus(r,id,dest,est){if(this.base)return this.call("PATCH",`/restaurantes/${r}/pedidos/${id}`,{destino:dest,estado:est});const a=this.S.get("orders",[]);const o=a.find(x=>x.id===id);if(o)o.estados[dest]=est;this.S.set("orders",a)},
+ async closeTable(r,mesa){if(this.base)return this.call("POST",`/restaurantes/${r}/mesas/${mesa}/fechar`);this.S.set("orders",this.S.get("orders",[]).filter(o=>!(o.restaurante===r&&o.mesa===mesa)))},
+ async soldOut(r){if(this.base)return this.call("GET",`/restaurantes/${r}/esgotados`);return this.S.get("sold:"+r,[])},
+ async toggleSoldOut(r,id){if(this.base)return this.call("POST",`/restaurantes/${r}/esgotados/${id}`);const a=this.S.get("sold:"+r,[]);this.S.set("sold:"+r,a.includes(id)?a.filter(x=>x!==id):[...a,id])},
+ async sendReservation(x){if(this.base)return this.call("POST",`/restaurantes/${x.restaurante}/reservas`,x);const a=this.S.get("res",[]);x.id=this.id();x.estado="pendente";a.push(x);this.S.set("res",a);return x},
+ async reservations(r){if(this.base)return this.call("GET",`/restaurantes/${r}/reservas`);return this.S.get("res",[]).filter(x=>x.restaurante===r)},
+ async setReservation(r,id,estado){if(this.base)return this.call("PATCH",`/restaurantes/${r}/reservas/${id}`,{estado});const a=this.S.get("res",[]);const x=a.find(y=>y.id===id);if(x)x.estado=estado;this.S.set("res",a)},
+ on(cb){addEventListener("storage",cb);setInterval(cb,3000)}};
